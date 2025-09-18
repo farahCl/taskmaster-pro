@@ -1,0 +1,23 @@
+{
+  "name": "taskmaster-pro-root",
+  "version": "1.0.0",
+  "description": "TaskMaster Pro - Root configuration for development tools",
+  "private": true,
+  "scripts": {
+    "prepare": "husky install",
+    "test:backend": "cd backend && npm test",
+    "test:frontend": "cd frontend && npm test",
+    "lint:backend": "cd backend && npm run lint",
+    "lint:frontend": "cd frontend && npm run lint",
+    "install:all": "npm install && cd backend && npm install && cd ../frontend && npm install",
+    "dev:backend": "cd backend && npm run dev",
+    "dev:frontend": "cd frontend && npm start"
+  },
+  "devDependencies": {
+    "husky": "^8.0.0"
+  },
+  "workspaces": [
+    "backend",
+    "frontend"
+  ]
+}

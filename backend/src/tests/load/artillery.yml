@@ -1,0 +1,78 @@
+config:
+  target: 'http://localhost:3001'
+  phases:
+    - duration: 60
+      arrivalRate: 10
+      name: "Warm up"
+    - duration: 120
+      arrivalRate: 50
+      name: "Load test"
+    - duration: 60
+      arrivalRate: 100
+      name: "Stress test"
+  variables:
+    testEmail: "loadtest@example.com"
+    testPassword: "LoadTest123!"
+  processor: "./processor.js"
+
+scenarios:
+  - name: "API Load Test"
+    weight: 70
+    flow:
+      - post:
+          url: "/api/auth/login"
+          json:
+            email: "{{ testEmail }}"
+            password: "{{ testPassword }}"
+          capture:
+            - json: "$.data.token"
+              as: "token"
+      - get:
+          url: "/api/tasks"
+          headers:
+            Authorization: "Bearer {{ token }}"
+      - post:
+          url: "/api/tasks"
+          headers:
+            Authorization: "Bearer {{ token }}"
+          json:
+            title: "Load test task {{ $randomString() }}"
+            priority: "MEDIUM"
+  
+  - name: "Load test task creation"
+    weight: 20
+    flow:
+      - post:
+          url: "/api/auth/login"
+          json:
+            email: "{{ testEmail }}"
+            password: "{{ testPassword }}"
+          capture:
+            - json: "$.data.token"
+              as: "token"
+      - loop:
+          count: 5
+          actions:
+            - post:
+                url: "/api/tasks"
+                headers:
+                  Authorization: "Bearer {{ token }}"
+                json:
+                  title: "Load test task {{ $randomString() }}"
+                  priority: "MEDIUM"
+  
+  - name: "Load test statistics"
+    weight: 10
+    flow:
+      - post:
+          url: "/api/auth/login"
+          json:
+            email: "{{ testEmail }}"
+            password: "{{ testPassword }}"
+          capture:
+            - json: "$.data.token"
+              as: "token"
+      - get:
+          url: "/api/tasks/stats"
+          headers:
+            Authorization: "Bearer {{ token }}"

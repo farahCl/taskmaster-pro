@@ -1,0 +1,190 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String         @id @default(cuid())
+  email           String         @unique
+  password        String
+  firstName       String
+  lastName        String
+  role            UserRole       @default(MEMBER)
+  avatar          String?
+  isActive        Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  attachments     Attachment[]
+  comments        Comment[]
+  notifications   Notification[]
+  assignedTasks   Task[]         @relation("TaskAssignee")
+  createdTasks    Task[]         @relation("TaskCreator")
+  teamMemberships TeamMember[]
+  ownedTeams      Team[]         @relation("TeamOwner")
+
+  @@index([email, isActive], map: "user_email_active_idx")
+  @@index([role, isActive], map: "user_role_active_idx")
+  @@index([createdAt], map: "user_created_idx")
+  @@index([isActive, role, createdAt], map: "user_admin_filter_idx")
+  @@map("users")
+}
+
+model Team {
+  id          String       @id @default(cuid())
+  name        String
+  description String?
+  avatar      String?
+  isActive    Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  ownerId     String
+  tasks       Task[]
+  members     TeamMember[]
+  owner       User         @relation("TeamOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, isActive], map: "team_owner_active_idx")
+  @@index([isActive, createdAt], map: "team_active_created_idx")
+  @@index([name], map: "team_name_search_idx")
+  @@map("teams")
+}
+
+model TeamMember {
+  id       String         @id @default(cuid())
+  role     TeamMemberRole @default(MEMBER)
+  joinedAt DateTime       @default(now())
+  userId   String
+  teamId   String
+  team     Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, teamId])
+  @@index([userId, teamId, role], map: "team_member_composite_idx")
+  @@index([teamId, role], map: "team_role_idx")
+  @@index([userId, role, joinedAt], map: "user_team_role_date_idx")
+  @@map("team_members")
+}
+
+model Task {
+  id            String         @id @default(cuid())
+  title         String
+  description   String?
+  status        TaskStatus     @default(TODO)
+  priority      Priority       @default(MEDIUM)
+  dueDate       DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  assigneeId    String?
+  creatorId     String
+  teamId        String?
+  attachments   Attachment[]
+  comments      Comment[]
+  notifications Notification[]
+  assignee      User?          @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  creator       User           @relation("TaskCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  team          Team?          @relation(fields: [teamId], references: [id])
+
+  @@index([assigneeId, status], map: "task_assignee_status_idx")
+  @@index([creatorId, status, createdAt], map: "task_creator_status_date_idx")
+  @@index([teamId, status, priority], map: "task_team_status_priority_idx")
+  @@index([status, dueDate], map: "task_status_due_idx")
+  @@index([status, priority, createdAt], map: "task_filter_sort_idx")
+  @@index([createdAt], map: "task_created_idx")
+  @@index([assigneeId, status, dueDate], map: "task_assignee_overdue_idx")
+  @@index([teamId, assigneeId, status], map: "task_team_assignee_status_idx")
+  @@index([completedAt], map: "task_completed_idx")
+  @@index([status, completedAt], map: "task_productivity_idx")
+  @@map("tasks")
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  authorId  String
+  taskId    String
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, createdAt], map: "comment_task_date_idx")
+  @@index([authorId, createdAt], map: "comment_author_date_idx")
+  @@map("comments")
+}
+
+model Attachment {
+  id           String   @id @default(cuid())
+  originalName String
+  filename     String   @unique
+  mimetype     String
+  size         Int
+  uploadedAt   DateTime @default(now())
+  uploaderId   String
+  taskId       String
+  task         Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  uploader     User     @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, uploadedAt], map: "attachment_task_date_idx")
+  @@index([uploaderId, uploadedAt], map: "attachment_uploader_date_idx")
+  @@index([filename], map: "attachment_filename_idx")
+  @@index([mimetype, size], map: "attachment_type_size_idx")
+  @@map("attachments")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  title     String
+  message   String
+  type      NotificationType
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+  userId    String
+  taskId    String?
+  task      Task?            @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt], map: "notification_user_read_date_idx")
+  @@index([userId, type, isRead], map: "notification_user_type_read_idx")
+  @@index([createdAt], map: "notification_cleanup_idx")
+  @@map("notifications")
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  MEMBER
+}
+
+enum TeamMemberRole {
+  LEADER
+  MEMBER
+  OWNER
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  IN_REVIEW
+  DONE
+  CANCELLED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum NotificationType {
+  TASK_ASSIGNED
+  TASK_COMPLETED
+  TASK_OVERDUE
+  TEAM_INVITE
+  COMMENT_ADDED
+}
